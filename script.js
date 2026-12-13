@@ -1,6 +1,7 @@
-import { createLayout, utils, stagger, spring, createTimer, createAnimatable } from './animejs/anime.esm.js';
+import { createLayout, utils, stagger, spring } from './animejs/anime.esm.js';
 
 // Elements data to populate the table
+// symbol, name, color, column, row, atomicMass, density, meltingPoint, boilingPoint
 
 const ELEMENT_FIELDS = {
   SYMBOL: 0,
@@ -16,7 +17,6 @@ const ELEMENT_FIELDS = {
 const ELEMENT_STRIDE = 9;
 
 const elements = [
-  // symbol, name, color, column, row, atomicMass, density, meltingPoint, boilingPoint
   'H', 'Hydrogen', 0, 1, 1, 1.008, 0.08988, -259.16, -252.88,
   'He', 'Helium', 1, 18, 1, 4.0026022, 0.1786, -272.2, -268.93,
   'Li', 'Lithium', 2, 1, 2, 6.94, 0.534, 180.5, 1329.85,
@@ -94,7 +94,7 @@ const elements = [
   'Db', 'Dubnium', 6, 5, 7, 268, 29.3, null, null,
   'Sg', 'Seaborgium', 6, 6, 7, 269, 35, null, null,
   'Bh', 'Bohrium', 6, 7, 7, 270, 37.1, null, null,
-  'Hs', 'Hassium', 6, 8, 7, 269, 40.7, -147.15, null,
+  'Hs', 'Hassium', 6, 8, 7, 269, 40.7, null, null,
   'Mt', 'Meitnerium', 9, 9, 7, 278, 37.4, null, null,
   'Ds', 'Darmstadtium', 9, 10, 7, 281, 34.8, null, null,
   'Rg', 'Roentgenium', 9, 11, 7, 282, 28.7, null, null,
@@ -135,102 +135,187 @@ const elements = [
   'Md', 'Mendelevium', 8, 15, 9, 258, null, 826.85, null,
   'No', 'Nobelium', 8, 16, 9, 259, null, 826.85, null,
   'Lr', 'Lawrencium', 8, 17, 9, 266, null, 1626.85, null,
-]
+];
 
-// Genetate the table html
+const elementCount = elements.length / ELEMENT_STRIDE;
 
-const [ $sceneContent ] = utils.$('#scene-content');
-const [ $template ] = utils.$('#element');
+// The data lists the main rows first and the f-block rows last, so the array
+// index is not the atomic number. This maps a row index to its atomic number.
+function atomicNumberAt(index) {
+  if (index <= 55) return index + 1;   // H (1) .. Ba (56)
+  if (index <= 72) return index + 16;  // Hf (72) .. Rn (86), Fr (87), Ra (88)
+  if (index <= 87) return index + 31;  // Rf (104) .. Og (118)
+  if (index <= 102) return index - 31; // La (57) .. Lu (71)
+  return index - 14;                   // Ac (89) .. Lr (103)
+}
 
-for (let i = 0, l = elements.length / ELEMENT_STRIDE; i < l; i += 1) {
+const $scene = document.getElementById('scene');
+const $sceneContent = document.getElementById('scene-content');
+const $template = document.getElementById('element');
+
+// Build every card into one fragment and insert it once, so the browser lays
+// out the table a single time instead of once per card.
+const cards = [];
+const batch = document.createDocumentFragment();
+
+for (let i = 0; i < elementCount; i += 1) {
   const offset = i * ELEMENT_STRIDE;
-  const $el = $template.content.cloneNode(true);
-  const $element = $el.querySelector('.element');
+  const atomicNumber = atomicNumberAt(i);
+  const name = elements[offset + ELEMENT_FIELDS.NAME];
+
+  const fragment = $template.content.cloneNode(true);
+  const $element = fragment.querySelector('.element');
   const $number = $element.querySelector('.element-number');
   const $symbol = $element.querySelector('.element-symbol');
   const $title = $element.querySelector('.element-title');
   const $description = $element.querySelector('.element-description');
-  $number.textContent = i + 1;
+
+  $number.textContent = atomicNumber;
   $symbol.textContent = elements[offset + ELEMENT_FIELDS.SYMBOL];
-  $title.textContent = elements[offset + ELEMENT_FIELDS.NAME];
+  $title.textContent = name;
   $element.dataset.color = elements[offset + ELEMENT_FIELDS.COLOR];
   $element.style.gridColumn = elements[offset + ELEMENT_FIELDS.COLUMN];
   $element.style.gridRow = elements[offset + ELEMENT_FIELDS.ROW];
-  $description.innerHTML = [
+  $element.setAttribute('aria-label', `${name}, element ${atomicNumber}`);
+  $element.setAttribute('aria-expanded', 'false');
+
+  // Text nodes and <br> elements only: no HTML parsing for 118 cards.
+  const description = [
     `Atomic mass: ${elements[offset + ELEMENT_FIELDS.ATOMIC_MASS]} u`,
     `Density: ${elements[offset + ELEMENT_FIELDS.DENSITY]} g/cm3`,
-    `Melting: ${elements[offset + ELEMENT_FIELDS.MELTING_POINT]} &deg;C`,
-    `Boiling: ${elements[offset + ELEMENT_FIELDS.BOILING_POINT]} &deg;C`,
-  ].join('<br>');
-  $sceneContent.appendChild($el);
+    `Melting: ${elements[offset + ELEMENT_FIELDS.MELTING_POINT]}\u00B0C`,
+    `Boiling: ${elements[offset + ELEMENT_FIELDS.BOILING_POINT]}\u00B0C`,
+  ];
+  $description.replaceChildren(
+    ...description.flatMap((line, lineIndex) => (lineIndex === 0 ? [line] : [document.createElement('br'), line])),
+  );
+
+  cards.push($element);
+  batch.appendChild(fragment);
 }
 
-const cards = utils.$('#scene-content .element');
+$sceneContent.appendChild(batch);
 
-// Create the cards layout and register the font-size as an extra property for animation
+// Create the cards layout
 const elementsLayout = createLayout($sceneContent, {
-  properties: ['font-size'],
   duration: 2000,
   ease: 'inOutExpo',
 });
 
-// Click-and-drag rotation (like the three.js periodic table example) with RAF throttling for smooth performance
-const sceneAnimatable = createAnimatable('#scene', { rotateX: 200, rotateY: 200 });
-const drag = { isDragging: false, prevX: 0, prevY: 0, rotX: 15, rotY: 20, frameId: null };
+const toggles = utils.$('.controls button.toggle');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-function applyRotation() {
-  drag.frameId = null;
-  sceneAnimatable.rotateX(drag.rotX);
-  sceneAnimatable.rotateY(drag.rotY);
+let currentLayout = $sceneContent.dataset.layout || 'table';
+let expandedCard = null;
+
+// Long staggers and springs are decorative: drop them when the user asks for
+// less motion, and keep the state change instant instead.
+function motionParams(params = {}) {
+  return reducedMotion.matches ? { ...params, duration: 0, delay: 0 } : params;
 }
 
-document.addEventListener('mousedown', event => {
-  // Only start drag when clicking on the scene background, not on controls or element cards
-  if (event.target.closest('.controls')) return;
-  if (event.target.closest('.element')) return;
-  drag.isDragging = true;
-  drag.prevX = event.clientX;
-  drag.prevY = event.clientY;
-});
-
-document.addEventListener('mousemove', event => {
-  if (!drag.isDragging) return;
-  const dx = event.clientX - drag.prevX;
-  const dy = event.clientY - drag.prevY;
-  drag.prevX = event.clientX;
-  drag.prevY = event.clientY;
-  drag.rotY += dx * 0.5;
-  drag.rotX += dy * 0.5;
-  drag.rotX = Math.min(Math.max(drag.rotX, -90), 90);
-  // Throttle with requestAnimationFrame — only update once per frame
-  if (!drag.frameId) {
-    drag.frameId = requestAnimationFrame(applyRotation);
+function setExpandedCard(card) {
+  if (card === expandedCard) return;
+  if (expandedCard) {
+    expandedCard.classList.remove('is-expanded');
+    expandedCard.setAttribute('aria-expanded', 'false');
+    expandedCard.removeAttribute('title');
   }
+  expandedCard = card;
+  if (card) {
+    card.classList.add('is-expanded');
+    card.setAttribute('aria-expanded', 'true');
+    card.title = 'Click again to open the Wikipedia page';
+  }
+}
+
+// Wikipedia uses the element name as the article title for all 118 elements.
+function openWikipedia(card) {
+  const name = card.querySelector('.element-title').textContent.trim();
+  if (!name) return;
+  window.open(`https://en.wikipedia.org/wiki/${encodeURIComponent(name)}`, '_blank', 'noopener,noreferrer');
+}
+
+// Click-and-drag rotation (like the three.js periodic table example).
+// The transform string is written at most once per frame, and only while
+// dragging, so the browser never recalculates styles mid-frame.
+const drag = {
+  active: false,
+  pointerId: -1,
+  lastX: 0,
+  lastY: 0,
+  startX: 0,
+  startY: 0,
+  rotX: 0,
+  rotY: 0,
+  frame: 0,
+  moved: false,
+};
+
+function applyRotation() {
+  drag.frame = 0;
+  $scene.style.transform = `rotateX(${drag.rotX}deg) rotateY(${drag.rotY}deg)`;
+}
+
+$scene.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  const target = event.target instanceof Element ? event.target : null;
+  // Only start a drag on empty scene space, never on controls or cards.
+  if (target && target.closest('.controls, .element, .credits, a')) return;
+  drag.active = true;
+  drag.moved = false;
+  drag.pointerId = event.pointerId;
+  drag.lastX = drag.startX = event.clientX;
+  drag.lastY = drag.startY = event.clientY;
+  $scene.classList.add('is-dragging');
+  // Capture the pointer so the drag survives fast moves outside the scene.
+  $scene.setPointerCapture(event.pointerId);
 });
 
-document.addEventListener('mouseup', () => {
-  drag.isDragging = false;
-  // Ensure final position is applied
-  if (drag.frameId) {
-    cancelAnimationFrame(drag.frameId);
-    drag.frameId = null;
+$scene.addEventListener('pointermove', event => {
+  if (!drag.active || event.pointerId !== drag.pointerId) return;
+  const dx = event.clientX - drag.lastX;
+  const dy = event.clientY - drag.lastY;
+  drag.lastX = event.clientX;
+  drag.lastY = event.clientY;
+  if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
+    drag.moved = true;
+  }
+  drag.rotY += dx * 0.5;
+  drag.rotX = Math.min(Math.max(drag.rotX + dy * 0.5, -90), 90);
+  if (!drag.frame) drag.frame = requestAnimationFrame(applyRotation);
+});
+
+function endDrag(event) {
+  if (!drag.active || (event && event.pointerId !== drag.pointerId)) return;
+  drag.active = false;
+  $scene.classList.remove('is-dragging');
+  if (drag.frame) {
+    cancelAnimationFrame(drag.frame);
+    drag.frame = 0;
   }
   applyRotation();
-});
+  if (event && $scene.hasPointerCapture(event.pointerId)) $scene.releasePointerCapture(event.pointerId);
+  drag.pointerId = -1;
+}
 
-// The different layout tranform
+$scene.addEventListener('pointerup', endDrag);
+$scene.addEventListener('pointercancel', endDrag);
+
+// The different layout transforms. All of them only write `transform` and
+// `opacity`, which the compositor can animate without layout or paint work.
 const transformLayout = {
   table: () => {
-    // The table view use CSS grid and has no special tranforms except for a selected element
-    cards.forEach($el => {
-      $el.style.opacity = 1;
-      $el.style.transform = $el.classList.contains('is-expanded') ? 'translateZ(50px)' : 'translateZ(10px)';
-    });
+    // The table view uses CSS grid; only the depth offset differs per card.
+    for (const $el of cards) {
+      $el.style.transform = $el === expandedCard ? 'translateZ(50px)' : 'translateZ(10px)';
+    }
   },
   sphere: () => {
     const radius = 300;
-    cards.forEach(($el, i) => {
-      const offsetZ = $el.classList.contains('is-expanded') ? 20 : 0;
+    for (let i = 0; i < cards.length; i += 1) {
+      const $el = cards[i];
+      const offsetZ = $el === expandedCard ? 20 : 0;
       const phi = Math.acos(-1 + (2 * i) / cards.length);
       const theta = Math.sqrt(cards.length * Math.PI) * phi;
       const sinPhi = Math.sin(phi);
@@ -240,15 +325,16 @@ const transformLayout = {
       const yaw = Math.atan2(x, z);
       const pitch = -Math.atan2(y, Math.hypot(x, z));
       $el.style.transform = `translate3d(${x}px, ${y}px, ${z}px) rotateY(${yaw}rad) rotateX(${pitch}rad) translateZ(${offsetZ}px)`;
-    });
+    }
   },
   helix: () => {
     const radius = 400;
     const thetaStep = 0.16;
     const verticalSpacing = 3;
     const yOffset = (cards.length * verticalSpacing) / 2;
-    cards.forEach(($el, i) => {
-      const offsetZ = $el.classList.contains('is-expanded') ? 20 : 0;
+    for (let i = 0; i < cards.length; i += 1) {
+      const $el = cards[i];
+      const offsetZ = $el === expandedCard ? 20 : 0;
       const theta = i * thetaStep + Math.PI;
       const y = -(i * verticalSpacing) + yOffset;
       const x = radius * Math.sin(theta);
@@ -256,7 +342,7 @@ const transformLayout = {
       const yaw = Math.atan2(x, z);
       const pitch = -Math.atan2(y, Math.hypot(x, z) * 2);
       $el.style.transform = `translate3d(${x}px, ${y}px, ${z}px) rotateY(${yaw}rad) rotateX(${pitch}rad) translateZ(${offsetZ}px)`;
-    });
+    }
   },
   grid: () => {
     const cols = 5;
@@ -266,67 +352,115 @@ const transformLayout = {
     const depthGap = 150;
     const perLayer = cols * rows;
     const layers = Math.ceil(cards.length / perLayer);
-    cards.forEach(($el, i) => {
-      const offsetZ = $el.classList.contains('is-expanded') ? 20 : 0;
+    for (let i = 0; i < cards.length; i += 1) {
+      const $el = cards[i];
+      const offsetZ = $el === expandedCard ? 20 : 0;
       const col = i % cols;
       const row = Math.floor(i / cols) % rows;
       const layer = Math.floor(i / perLayer);
       const x = (col - (cols - 1) / 2) * colGap;
       const y = ((rows - 1) / 2 - row) * rowGap;
-      const z = offsetZ + ((layer - (layers - 1) / 2) * depthGap);
+      const z = offsetZ + (layer - (layers - 1) / 2) * depthGap;
       $el.style.transform = `translate3d(${x}px, ${y}px, ${z}px)`;
-    });
+    }
   },
   random: () => {
-    // The table view use CSS grid and has no special tranforms except for a selected element
-    utils.set(cards, { x: () => utils.random(-500, 500), y: () => utils.random(-500, 500), z: () => utils.random(-500, 500)})
+    utils.set(cards, {
+      x: () => utils.random(-500, 500),
+      y: () => utils.random(-500, 500),
+      z: () => utils.random(-500, 500),
+    });
   },
 };
 
-const toggles = utils.$('.controls button.toggle');
-
 document.addEventListener('click', event => {
-  const $toggle = event.target.closest('.controls button.toggle');
-  if ($toggle) {
-    toggles.forEach(button => button.classList.remove('is-active'));
-    $toggle.classList.add('is-active');
-    const layoutType = $toggle.id;
-    elementsLayout.update(() => {
-      cards.forEach($el => $el.classList.remove('is-expanded'));
-      $sceneContent.dataset.layout = layoutType;
-      transformLayout[layoutType]();
-    }, {
-      delay: stagger([0, 750], { from: 'random' })
-    });
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+
+  // A drag ends with a click event: don't let it collapse a card or relayout.
+  if (drag.moved) {
+    drag.moved = false;
     return;
   }
-  const $card = event.target.closest('#scene-content .element');
-  const shouldExpand = $card && !$card.classList.contains('is-expanded');
+
+  const $toggle = target.closest('.controls button.toggle');
+  if ($toggle) {
+    const layoutType = $toggle.id;
+    if (layoutType === currentLayout) return;
+    currentLayout = layoutType;
+    for (const button of toggles) {
+      const isActive = button === $toggle;
+      button.classList.toggle('is-active', isActive);
+      button.setAttribute('aria-pressed', String(isActive));
+    }
+    elementsLayout.update(() => {
+      setExpandedCard(null);
+      $sceneContent.dataset.layout = layoutType;
+      transformLayout[layoutType]();
+    }, motionParams({ delay: stagger([0, 750], { from: 'random' }) }));
+    return;
+  }
+
+  const $card = target.closest('#scene-content .element');
+  if (!$card) {
+    // A click anywhere outside the elements closes the open card.
+    if (!expandedCard || target.closest('.controls, .credits')) return;
+    elementsLayout.update(() => {
+      setExpandedCard(null);
+      transformLayout[currentLayout]();
+    }, motionParams({ ease: spring({ bounce: 0.3, duration: 350 }) }));
+    return;
+  }
+
+  // A second click on the open card opens its Wikipedia page instead of
+  // closing it. Escape still closes the card.
+  if ($card === expandedCard) {
+    openWikipedia($card);
+    return;
+  }
+
   elementsLayout.update(() => {
-    cards.forEach($el => $el.classList.remove('is-expanded'));
-    if (shouldExpand) $card.classList.add('is-expanded');
-    transformLayout[$sceneContent.dataset.layout]();
-  },{
-    ease: spring({ bounce: .2, duration: 350 }),
-  });
+    setExpandedCard($card);
+    transformLayout[currentLayout]();
+  }, motionParams({ ease: spring({ bounce: 0.2, duration: 350 }) }));
 });
 
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape') return;
-  const hasExpandedCard = cards.some($el => $el.classList.contains('is-expanded'));
-  if (!hasExpandedCard) return;
+  if (event.key !== 'Escape' || !expandedCard) return;
   elementsLayout.update(() => {
-    cards.forEach($el => $el.classList.remove('is-expanded'));
-    transformLayout[$sceneContent.dataset.layout]();
-  },{
-    ease: spring({ bounce: .3, duration: 350 }),
-  });
+    setExpandedCard(null);
+    transformLayout[currentLayout]();
+  }, motionParams({ ease: spring({ bounce: 0.3, duration: 350 }) }));
 });
 
-// Intro animation
+// Fit the whole table into small and short viewports by scaling the scene
+// instead of resizing (or clipping) 118 tiles. One rAF-throttled resize write.
+const TABLE_WIDTH = 1080; // 18 columns of 3.5rem + 17 gaps
+const TABLE_HEIGHT = 680; // 10 rows of 4rem + 9 gaps
+let scaleFrame = 0;
 
+function updateSceneScale() {
+  scaleFrame = 0;
+  const scale = Math.min(
+    1,
+    (window.innerWidth - 32) / TABLE_WIDTH,
+    (window.innerHeight - 140) / TABLE_HEIGHT,
+  );
+  $sceneContent.style.setProperty('--scene-scale', Math.max(0.28, scale).toFixed(3));
+}
+
+window.addEventListener('resize', () => {
+  if (!scaleFrame) scaleFrame = requestAnimationFrame(updateSceneScale);
+}, { passive: true });
+
+// Intro animation. Positions start random and settle into the table; the fade
+// itself is a CSS opacity transition (see .is-intro), so no layout update can
+// ever leave the cards with a stale inline opacity.
 transformLayout.random();
-utils.set(cards, { opacity: 0 });
-elementsLayout.update(() => transformLayout.table(), {
-  delay: stagger([0, 750], { from: 'random' })
-});
+updateSceneScale();
+currentLayout = 'table';
+// A timer still runs in a hidden tab, where requestAnimationFrame is paused.
+setTimeout(() => $sceneContent.classList.remove('is-intro'), 100);
+elementsLayout.update(() => transformLayout.table(), motionParams({
+  delay: stagger([0, 750], { from: 'random' }),
+}));

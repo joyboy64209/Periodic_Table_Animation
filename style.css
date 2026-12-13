@@ -15,10 +15,17 @@ body {
   bottom: var(--header-height);
   height: auto;
   padding: var(--padding);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+#scene.is-dragging {
+  cursor: grabbing;
   will-change: transform;
-  overflow: hidden;
 }
 #scene-content {
+  --w: 3.5rem;
+  --h: 4rem;
   pointer-events: none;
   position: absolute;
   top: 0;
@@ -26,10 +33,9 @@ body {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  backface-visibility: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--fg-4) transparent;
+  transform-origin: center center;
+  /* Set by updateSceneScale() to fit the table into small viewports. */
+  transform: scale(var(--scene-scale, 1));
 }
 #scene-content[data-layout="table"] {
   display: grid;
@@ -102,27 +108,37 @@ body {
   height: var(--h);
   border-radius: .25rem;
   padding: .25rem;
-  transform-style: preserve-3d;
+  /* Keeps the card own size and paint work independent of the table: an
+     expanded card can never resize the grid tracks around it. */
+  contain: layout paint;
   z-index: 8;
   cursor: pointer;
+  transition: opacity .6s ease;
+}
+/* Intro fade: composited opacity only, no JS state to restore. */
+#scene-content.is-intro .element {
+  opacity: 0;
 }
 button.element:focus-visible,
 button.element:hover {
   border: 1px solid var(--color-1);
   background-color: var(--color-4);
   color: var(--color-1);
-  outline: none;
+}
+button.element:focus-visible {
+  outline: 2px solid var(--fg-1);
+  outline-offset: 2px;
 }
 .element.is-expanded {
   --w: 13rem;
   --h: 13rem;
-  z-index: 1;
+  /* Was 1: the open card must paint above its neighbours, not behind them. */
+  z-index: 10;
   padding: 1rem;
   align-items: flex-start;
 }
 .element-description {
   display: none;
-  transform-style: preserve-3d;
   flex-direction: column;
   gap: .25rem;
   width: 100%;
@@ -137,7 +153,6 @@ button.element:hover {
   display: block;
 }
 .element-symbol {
-  transform-style: preserve-3d;
   margin-top: -.1rem;
   margin-bottom: .2rem;
   font-size: 1.5rem;
@@ -150,7 +165,6 @@ button.element:hover {
   text-align: left;
 }
 .element-title {
-  transform-style: preserve-3d;
   font-size: .5rem;
   font-weight: 700;
   text-align: center;
@@ -161,7 +175,6 @@ button.element:hover {
   margin-top: 1rem;
 }
 .element-number {
-  transform-style: preserve-3d;
   font-size: .5rem;
   text-align: right;
   align-self: flex-end;
@@ -528,4 +541,15 @@ fieldset > *:first-child {
 
 fieldset > *:last-child {
   border-radius: 0 var(--input-border-radius) var(--input-border-radius) 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .element,
+  .controls button,
+  #scene {
+    transition: none !important;
+  }
+  .log span {
+    animation: none;
+  }
 }

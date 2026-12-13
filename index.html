@@ -3,21 +3,25 @@
 
   <head>
     <meta charset="UTF-8">
-    <title>Anime.js Periodic Table Auto Layout animation</title><link rel="stylesheet" href="style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Anime.js Periodic Table Auto Layout animation</title>
+    <link rel="preconnect" href="https://assets.codepen.io" crossorigin>
+    <link rel="stylesheet" href="style.css">
 
   </head>
-     
+
   <body>
   <div class="controls">
-  <div class="controls-group display br">
-    <button class="is-active toggle" id="table">table</button>
-    <button class="toggle" id="sphere">sphere</button>
-    <button class="toggle" id="helix">helix</button>
-    <button class="toggle" id="grid">grid</button>
+  <div class="controls-group display br" role="group" aria-label="Table layout">
+    <button type="button" class="is-active toggle" id="table" aria-pressed="true">table</button>
+    <button type="button" class="toggle" id="sphere" aria-pressed="false">sphere</button>
+    <button type="button" class="toggle" id="helix" aria-pressed="false">helix</button>
+    <button type="button" class="toggle" id="grid" aria-pressed="false">grid</button>
   </div>
 </div>
 <div id="scene">
-  <div id="scene-content" data-layout="table"></div>
+  <div id="scene-content" class="is-intro" data-layout="table" role="group" aria-label="Periodic table of elements"></div>
 </div>
 <div id="file-protocol-warning" style="display:none;text-align:center;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:999;background:#252423;border:2px solid #ff4b4b;padding:2rem;border-radius:0.5rem;color:#f6f4f2;font-family:'IoskeleyMono',monospace;max-width:500px;">
   <h2 style="color:#ff4b4b;margin-bottom:1rem;">⚠️ Cannot load via file://</h2>
@@ -30,7 +34,7 @@
   3D transform calculations ported from this three.js <a href="https://threejs.org/examples/css3d_periodictable.html" target="_blank">demo</a>.
 </div>
 <template id="element">
-  <button class="element" data-color="0">
+  <button type="button" class="element" data-color="0">
     <div class="element-number"></div>
     <div class="element-symbol"></div>
     <div class="element-title"></div>
@@ -46,5 +50,5 @@
     <script type="module" src="./script.js"></script>
 
   </body>
-  
+
 </html>
